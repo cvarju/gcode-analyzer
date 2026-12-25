@@ -1,0 +1,25 @@
+{
+  "name": "gcode-analyzer",
+  "private": true,
+  "version": "1.0.0",
+  "description": "In-browser G-code analyzer and 3D visualizer with a trapezoidal motion-planner time estimate",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "sample": "node scripts/generate-sample.mjs"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

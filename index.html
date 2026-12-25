@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="In-browser G-code analyzer and 3D toolpath visualizer with a trapezoidal motion-planner print-time estimate." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23191919'/%3E%3Cpath d='M6 24h20M8 19h16M10 14h12M12 9h8' stroke='%23338ced' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E" />
+    <title>G-code Analyzer &amp; Visualizer</title>
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><path d="M6 24h20M8 19h16M10 14h12M12 9h8" stroke="#338ced" stroke-width="2.5" stroke-linecap="round" /></svg>
+          <span class="brand-name">G-code Analyzer</span>
+        </div>
+        <div class="file-info" id="fileInfo">No file loaded</div>
+        <div class="actions">
+          <button id="btnOpen" class="btn primary" title="Open G-code file (O)">Open file</button>
+          <button id="btnSample" class="btn">Load sample</button>
+          <button id="btnJson" class="btn" disabled>Export JSON</button>
+          <button id="btnCsv" class="btn" disabled>Export CSV</button>
+          <button id="btnAbout" class="btn ghost">About</button>
+          <input id="fileInput" type="file" accept=".gcode,.gco,.g,.nc,.txt" hidden />
+        </div>
+      </header>
+
+      <main class="layout">
+        <aside class="sidebar">
+          <nav class="tabs" role="tablist">
+            <button class="tab active" data-tab="summary" role="tab">Summary</button>
+            <button class="tab" data-tab="time" role="tab">Time</button>
+            <button class="tab" data-tab="issues" role="tab">Issues <span class="badge" id="issueBadge" hidden></span></button>
+            <button class="tab" data-tab="settings" role="tab">Settings</button>
+          </nav>
+          <div class="panel active" data-panel="summary" id="panelSummary"></div>
+          <div class="panel" data-panel="time" id="panelTime"></div>
+          <div class="panel" data-panel="issues" id="panelIssues"></div>
+          <div class="panel" data-panel="settings" id="panelSettings"></div>
+        </aside>
+
+        <section class="viewport" id="viewport">
+          <div id="viewer" class="viewer"></div>
+
+          <div class="vp-toolbar">
+            <label class="select-wrap">
+              <span>Colour</span>
+              <select id="colorMode"></select>
+            </label>
+            <label class="toggle"><input type="checkbox" id="optSingle" /> Single layer</label>
+            <label class="toggle"><input type="checkbox" id="optTravel" /> Travel</label>
+            <label class="toggle"><input type="checkbox" id="optRetract" /> Retractions</label>
+            <label class="toggle"><input type="checkbox" id="optDim" checked /> Dim lower</label>
+            <div class="cam-buttons">
+              <button class="btn small" data-cam="iso" title="Isometric view">Iso</button>
+              <button class="btn small" data-cam="top" title="Top view">Top</button>
+              <button class="btn small" data-cam="front" title="Front view">Front</button>
+              <button class="btn small" data-cam="fit" title="Fit to part (F)">Fit</button>
+            </div>
+          </div>
+
+          <div class="legend" id="legend" hidden></div>
+
+          <div class="layer-control" id="layerControl" hidden>
+            <div class="layer-readout"><span class="muted">Layer</span> <b id="layerNum">-</b><span class="muted" id="layerOf"></span><div id="layerZ" class="muted"></div></div>
+            <input type="range" id="layerSlider" min="0" max="0" value="0" orient="vertical" aria-label="Layer" />
+          </div>
+
+          <div class="playback" id="playback" hidden>
+            <button id="btnPlay" class="btn icon" title="Play / pause (Space)" aria-label="Play">
+              <svg viewBox="0 0 16 16" width="14" height="14"><path id="playIcon" d="M4 2l10 6-10 6z" fill="currentColor" /></svg>
+            </button>
+            <select id="playSpeed" title="Playback speed (simulated time)">
+              <option value="1">1x</option>
+              <option value="5">5x</option>
+              <option value="20" selected>20x</option>
+              <option value="100">100x</option>
+              <option value="500">500x</option>
+            </select>
+            <input type="range" id="moveSlider" min="0" max="0" value="0" aria-label="Playback position in layer" />
+            <div class="move-readout" id="moveReadout"></div>
+          </div>
+          <div class="source-line" id="sourceLine" hidden></div>
+
+          <div class="dropzone" id="dropzone">
+            <div class="dz-inner">
+              <svg viewBox="0 0 48 48" width="56" height="56" aria-hidden="true"><path d="M10 38h28M13 32h22M16 26h16M19 20h10" stroke="#338ced" stroke-width="3" stroke-linecap="round" fill="none" /><path d="M24 4v10m-4-4 4 4 4-4" stroke="#9c9c9c" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              <h1>Drop a G-code file</h1>
+              <p>.gcode · .gco · .g — parsed locally in your browser, nothing is uploaded.</p>
+              <div class="dz-actions">
+                <button class="btn primary" id="dzOpen">Choose file</button>
+                <button class="btn" id="dzSample">Load sample print</button>
+              </div>
+              <p class="muted small">Supports Marlin-flavour output from PrusaSlicer, SuperSlicer, OrcaSlicer, Bambu Studio, Cura and Simplify3D.</p>
+            </div>
+          </div>
+          <div class="drag-overlay" id="dragOverlay" hidden><div>Release to analyze</div></div>
+          <div class="progress" id="progress" hidden>
+            <div class="progress-card">
+              <div id="progressLabel">Parsing…</div>
+              <div class="bar"><div class="fill" id="progressFill"></div></div>
+              <div class="muted small" id="progressDetail"></div>
+            </div>
+          </div>
+          <div class="toast" id="toast" hidden></div>
+        </section>
+      </main>
+
+      <dialog id="aboutDialog" class="dialog">
+        <div class="dialog-body" id="aboutBody"></div>
+        <form method="dialog" class="dialog-foot"><button class="btn primary">Close</button></form>
+      </dialog>
+    </div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
